@@ -44,3 +44,6 @@ alias h='history'                        # 查看历史
 alias c='clear'                          # 清屏
 alias path='echo $PATH | tr ":" "\n"'    # 每行打印一个 PATH 条目
 alias reload='exec "$SHELL"'             # 重载 shell（exec 替换当前进程）
+
+if command -v lazygit >/dev/null 2>&1; then alias lg='lazygit'; fi
+if command -v delta >/dev/null 2>&1; then alias gd='git -c core.pager=delta diff'; fi

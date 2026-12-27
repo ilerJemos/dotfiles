@@ -1,69 +1,165 @@
-#!/bin/sh
-# scripts/link.sh - 把 dotfiles 符号链接到 $HOME（幂等，自动备份）
-set -eu                          # -e 出错即退出；-u 引用未定义变量即报错
+#!/usr/bin/env bash
+# 部署、检查和恢复共用这份清单。只允许操作清单里的目标。
+# 兼容旧版 dotfiles update 经 sh 调用新脚本。
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
+set -euo pipefail
+repo=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+: "${HOME:?HOME 未设置}"
+root="$HOME/.dotfiles-backup"
+mode=${1:-apply}
+backup=
+failed=0
 
-REPO=$(CDPATH= cd "$(dirname "$0")/.." && pwd)  # 仓库根 = 本文件上一级目录
-BACKUP="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"  # 本次备份目录（带时间戳）
-MADE_BACKUP=0                    # 标记本次是否产生过备份
+die() { echo "$*" >&2; exit 1; }
+exists() { [[ -e "$1" || -L "$1" ]]; }
+linked() { [[ -L "$2" && "$(readlink "$2")" == "$1" ]]; }
 
-# link_file <src_abs> <dest_abs>
-# 已正确链接则跳过；dest 存在但非本链接则备份后覆盖；否则直接建链。
-link_file() {
-    src=$1 dest=$2
-    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
-        printf '  skip   %s (already linked)\n' "$dest"  # 已是指向 src 的链接，跳过
-        return 0
-    fi
-    if [ -e "$dest" ] || [ -L "$dest" ]; then
-        mkdir -p "$BACKUP"       # 确保备份目录存在
-        mv "$dest" "$BACKUP/"   # 把既有文件/链接移入备份
-        MADE_BACKUP=1
-        printf '  backup %s -> %s/\n' "$dest" "$BACKUP"
-    fi
-    ln -s "$src" "$dest"         # 建立符号链接 dest -> src
-    printf '  link   %s -> %s\n' "$dest" "$src"
+# Git 自动读取 XDG 配置，保留用户自己的 ~/.gitconfig（优先级更高）。
+# shell 与 git 的私有文件留在用户目录，不链接整个目录。
+links() {
+    local item
+    for item in shell/common shell/platform shell/bash shell/zsh git/config git/ignore \
+                git/config.local.example tmux/tmux.conf starship.toml starship-no-nerdfont.toml nvim; do
+        "$1" "config/$item" ".config/$item"
+    done
+    for item in .bash_profile .bashrc .zshrc .tmux.conf; do
+        "$1" "home/$item" "$item"
+    done
+    "$1" bin/dotfiles .local/bin/dotfiles
 }
 
-echo "==> config/* -> ~/.config/"
-mkdir -p "$HOME/.config"         # 确保 ~/.config 存在
-for app in "$REPO"/config/*; do
-    [ -e "$app" ] || continue    # 跳过空通配（config/ 为空时）
-    link_file "$app" "$HOME/.config/$(basename "$app")"  # config/<app> -> ~/.config/<app>
-done
+begin_backup() {
+    [[ -z "$backup" ]] || return 0
+    mkdir -p "$root"
+    backup=$(mktemp -d "$root/$(date +%Y%m%d-%H%M%S).XXXXXX")
+    echo "本次变更记录：$backup"
+    printf '恢复命令：%q --restore %s\n' "$repo/install.sh" "${backup##*/}"
+}
 
-echo "==> home/* -> \$HOME/"
-# POSIX sh 的 * 不匹配点文件，故用 .[!.]* ..?* * 覆盖全部条目
-for f in "$REPO"/home/.[!.]* "$REPO"/home/..?* "$REPO"/home/*; do
-    [ -e "$f" ] || [ -L "$f" ] || continue  # 跳过不存在的通配项
-    link_file "$f" "$HOME/$(basename "$f")"
-done
+save() {
+    local rel=$1
+    begin_backup
+    mkdir -p "$(dirname "$backup/original/$rel")"
+    mv "$HOME/$rel" "$backup/original/$rel"
+    echo "  已备份 $rel"
+}
 
-echo "==> gitconfig -> ~/.gitconfig"
-link_file "$REPO/gitconfig" "$HOME/.gitconfig"  # 全局 git 配置入口
+# 旧版本把目录整体链接到仓库。先移走链接，再复制私有配置。
+migrate_dir() {
+    local rel=".config/$1" dir="$HOME/.config/$1" private old
+    [[ -L "$dir" ]] || return 0
+    case "$(readlink "$dir")" in
+        */config/"$1") ;;
+        *) die "$dir 是外部目录链接，请先检查并手动移开。" ;;
+    esac
+    if [[ "$mode" == preflight ]]; then return 0; fi
+    if [[ "$mode" == --dry-run ]]; then
+        echo "  将拆分旧目录链接 $rel"
+        return
+    fi
+    old=$(CDPATH= cd -P "$dir" 2>/dev/null && pwd) || old=
+    save "$rel"
+    mkdir -p "$dir"
+    shift
+    for private in "$@"; do
+        if [[ -n "$old" && -f "$old/$private" ]]; then
+            (umask 077; cp "$old/$private" "$dir/$private")
+            chmod 600 "$dir/$private"
+        fi
+    done
+}
 
-echo "==> bin/* -> ~/.local/bin/ (如有)"
-mkdir -p "$HOME/.local/bin"      # 确保 ~/.local/bin 存在
-for f in "$REPO"/bin/*; do
-    [ -e "$f" ] || [ -L "$f" ] || continue     # 跳过空通配
-    chmod +x "$f" 2>/dev/null || true          # 确保可执行（失败不阻断）
-    link_file "$f" "$HOME/.local/bin/$(basename "$f")"
-done
+deploy() {
+    local src="$repo/$1" rel=$2 dest="$HOME/$2"
+    [[ -e "$src" ]] || die "源文件缺失：$src"
+    [[ "$mode" != preflight ]] || return 0
+    if linked "$src" "$dest"; then return 0; fi
+    if [[ "$mode" == --check ]]; then
+        echo "  缺失或指向错误：$dest" >&2
+        failed=1
+        return
+    fi
+    if [[ "$mode" == --dry-run ]]; then
+        if exists "$dest"; then echo "  将备份 $rel"; fi
+        echo "  将链接 $rel -> $src"
+        return
+    fi
+    mkdir -p "$(dirname "$dest")"
+    begin_backup
+    printf '%s\n' "$rel" >> "$backup/links"
+    if exists "$dest"; then save "$rel"; fi
+    ln -s "$src" "$dest"
+    echo "  已链接 $rel"
+}
 
-echo "==> local.sh (本机私有，创建空文件，不同步入库；参考 local/local.sh.example)"
-if [ ! -e "$HOME/.config/shell/local.sh" ]; then
-    : > "$HOME/.config/shell/local.sh"          # 创建空文件（: > 截断写入空）
-    printf '  create %s (空)\n' "$HOME/.config/shell/local.sh"
-else
-    printf '  skip   %s (已存在)\n' "$HOME/.config/shell/local.sh"
+# 两遍执行，先检查全部目标，再更改。备份文件只用作数据。
+undo_link() {
+    local src="$repo/$1" rel=$2 dest="$HOME/$2" saved="$backup/original/$2"
+    [[ -f "$backup/links" ]] && grep -Fxq "$rel" "$backup/links" || return 0
+    if exists "$dest" && ! linked "$src" "$dest"; then
+        die "恢复中止，目标已改变：$dest"
+    fi
+    [[ "$mode" == restore ]] || return 0
+    if linked "$src" "$dest"; then unlink "$dest"; fi
+    # 旧版的整个父目录链接由 restore 单独恢复。
+    if [[ ! -L "$(dirname "$saved")" ]] && exists "$saved"; then
+        mv "$saved" "$dest"
+    fi
+    echo "  已撤销 $rel"
+}
+
+restore() {
+    local id=$1 dir
+    [[ "$id" =~ ^[0-9]{8}-[0-9]{6}\.[a-zA-Z0-9]{6}$ ]] || die '请提供变更记录的目录名。'
+    backup="$root/$id"
+    [[ -d "$backup" && ! -L "$backup" && ! -e "$backup/restored" ]] || die '记录不存在或已恢复。'
+    for dir in shell git tmux; do
+        if exists "$HOME/.config/$dir" && [[ -L "$HOME/.config/$dir" || ! -d "$HOME/.config/$dir" ]]; then
+            die "恢复中止，父目录已改变：$dir"
+        fi
+    done
+    links undo_link
+    mode=restore
+    links undo_link
+    for dir in shell git tmux; do
+        if [[ -L "$backup/original/.config/$dir" ]]; then
+            # 升级后新写入的本机文件仍保存在 after/ 中。
+            mkdir -p "$backup/after"
+            if [[ -d "$HOME/.config/$dir" ]]; then
+                mv "$HOME/.config/$dir" "$backup/after/$dir"
+            fi
+            mv "$backup/original/.config/$dir" "$HOME/.config/$dir"
+            echo "  已恢复旧目录链接 ${dir}，升级后的私有文件保留在 $backup/after"
+        fi
+    done
+    touch "$backup/restored"
+}
+
+case "$mode" in
+    --restore) [[ $# == 2 ]] || die '用法：./install.sh --restore <记录名>'; restore "$2"; exit ;;
+    --check) links deploy; exit "$failed" ;;
+    --dry-run|apply) ;;
+    *) die '用法：./install.sh [--dry-run | --check | --restore <记录名>]' ;;
+esac
+process_links() {
+    migrate_dir shell local.sh starship-font
+    migrate_dir git config.local config.proxy
+    migrate_dir tmux
+    links deploy
+}
+if [[ "$mode" == apply ]]; then
+    mode=preflight
+    process_links
+    mode=apply
 fi
-
-echo "==> ~/.config/zsh/completions (用户私有 zsh 补全目录)"
-mkdir -p "$HOME/.config/zsh/completions"        # 确保目录存在，供手动放 _* 补全脚本
-
-echo ""
-if [ "$MADE_BACKUP" = 1 ]; then
-    echo "完成。原文件已备份到：$BACKUP"
-else
-    echo "完成。无文件需要备份。"
+process_links
+if [[ "$mode" == apply ]]; then
+    mkdir -p "$HOME/.config/zsh/completions"
+    # 让 git config --global 写入本机文件，避免改动共享的 XDG 配置。
+    for private in "$HOME/.config/shell/local.sh" "$HOME/.gitconfig"; do
+        if ! exists "$private"; then
+            (umask 077; set -C; : > "$private")
+        fi
+    done
+    if [[ -z "$backup" ]]; then echo '配置链接已就绪，无需变更。'; fi
 fi
-echo "提示：新开终端或执行 exec \$SHELL 生效。"

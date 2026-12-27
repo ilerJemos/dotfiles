@@ -1,169 +1,102 @@
-# dotfiles
+# Jemos 的 dotfiles
 
-跨 **macOS / Linux（Debian·Ubuntu / Fedora / Arch）** 的个人 dotfiles，遵循 [XDG Base Directory](https://specifications.freedesktop.org/basedir-spec/latest/)，通过符号链接部署。目标：在不同机器上获得一致的 shell / git / tmux / 编辑器体验。
+在已装好系统的新机器上，用一条命令安装开发工具，部署 Bash、Zsh、Git、tmux、Neovim 和 Starship 配置。支持 macOS、Debian / Ubuntu、Fedora 和 Arch Linux。安装器参考了 [Shorin 的一键配置指南](https://github.com/SHORiN-KiWATA/Shorin-ArchLinux-Guide) 和[分模块安装脚本](https://github.com/SHORiN-KiWATA/shorin-arch-setup)。
 
-## 特性
+## 换机
 
-- **XDG 优先**：配置集中在 `config/`，保持 `$HOME` 干净。
-- **跨平台**：`platform/` 区分 macOS / Linux，公共配置与平台配置分离。
-- **bash/zsh 共享**：`common/` 为 POSIX 兼容的共享模块，两个 shell 复用。
-- **符号链接部署**：`scripts/link.sh` 幂等、自动备份，可重复执行。
-- **可定制**：`local.sh` 与 git `config.local` 承载本机私有内容，不入库。
+### 从 GitHub 安装
 
-## 目录结构
-
-```
-~/dotfiles
-├── install.sh              # 部署入口 = scripts/link.sh 薄封装
-├── bootstrap.sh            # 一键引导：装依赖 + 链接（仓库需已克隆）
-├── Brewfile                # macOS 依赖
-├── apt-packages.txt        # Linux (Debian/Ubuntu) 依赖
-├── dnf-packages.txt        # Linux (Fedora) 依赖
-├── pacman-packages.txt     # Linux (Arch) 官方仓库依赖
-├── aur-packages.txt        # Linux (Arch) AUR 依赖
-├── gitconfig               # -> ~/.gitconfig (include ~/.config/git/config)
-│
-├── home/                   # -> $HOME 的入口桩
-│   ├── .zshrc
-│   ├── .bashrc
-│   ├── .bash_profile
-│   └── .tmux.conf
-│
-├── config/                 # -> ~/.config
-│   ├── shell/
-│   │   ├── common/         # bash/zsh 共享（POSIX 兼容）
-│   │   │   ├── env.sh
-│   │   │   ├── path.sh
-│   │   │   ├── alias.sh
-│   │   │   └── functions.sh
-│   │   ├── platform/
-│   │   │   ├── macos.sh
-│   │   │   └── linux.sh
-│   │   ├── zsh/
-│   │   │   ├── zshrc
-│   │   │   └── completion.zsh   # 原生 compinit（不依赖 oh-my-zsh）
-│   │   └── bash/
-│   │       ├── bashrc
-│   │       └── completion.bash
-│   ├── git/
-│   │   ├── config
-│   │   ├── ignore
-│   │   └── config.local.example
-│   ├── nvim/                # init.lua + lua/{options, configs/}
-│   ├── tmux/tmux.conf
-│   └── starship.toml
-│
-├── bin/                    # -> ~/.local/bin
-│   └── dotfiles
-│
-├── scripts/
-│   ├── link.sh             # 符号链接部署（幂等+备份）
-│   ├── install.sh          # 按平台装依赖（brew/apt/dnf/pacman+AUR）
-│   ├── install-nvim.sh     # 上游装 Neovim 0.12+（系统源不够新时）
-│   ├── install-brew.sh     # macOS 引导安装 Homebrew
-│   ├── install-aur.sh      # Arch 引导安装 yay 并装 AUR 包
-│   ├── doctor.sh           # 健康检查
-│   └── update.sh           # 拉取 + 重链
-│
-└── local/
-    └── local.sh.example
-```
-
-## 快速开始
-
-### 全新机器（一键引导）
+以下命令读取 GitHub 上 `main` 分支的版本。本地改动需要先推送到该分支才能被新机器下载。
 
 ```sh
-git clone git@github.com:ilerJemos/dotfiles.git ~/dotfiles
-cd ~/dotfiles
-./bootstrap.sh        # 装依赖(brew/apt/dnf/pacman) + 建链接
+setup=$(curl -fsSL https://raw.githubusercontent.com/ilerJemos/dotfiles/main/bootstrap.sh) && bash -c "$setup" --
 ```
 
-`bootstrap.sh` 会：`scripts/install.sh` 按平台装依赖 → `scripts/link.sh` 建链接（仓库需先手动克隆到本机）。
-
-### 仅部署链接（依赖已就绪）
+在新 Mac 上，想一起装 Ghostty、Raycast、Zed、OrbStack、Chrome、Obsidian、LocalSend、IINA 和 JetBrains Mono Nerd Font，可以用这条命令。
 
 ```sh
-./install.sh          # 等价 scripts/link.sh
+setup=$(curl -fsSL https://raw.githubusercontent.com/ilerJemos/dotfiles/main/bootstrap.sh) && bash -c "$setup" -- --apps
 ```
 
-### 链接了什么
+- 用普通用户在终端运行。需要 Bash、curl、网络和安装软件所需的管理员权限。过程中可能需要输入密码、确认安装或完成 Apple 开发者工具安装。
+- 默认克隆到 `~/dotfiles`。可以先执行 `export DOTFILES_DIR="$HOME/Projects/dotfiles"` 改位置。目录已存在时，只接受来源匹配、工作区干净的 main 分支，并尝试快进更新。
+- 安装后新开终端或运行 `exec zsh`。脚本保留默认登录 shell。请保留仓库目录，配置链接指向这里。
 
-| 仓库 | 目标 |
-|------|------|
-| `config/<app>` | `~/.config/<app>` |
-| `home/.zshrc` / `.bashrc` / `.bash_profile` / `.tmux.conf` | `~/` |
-| `gitconfig` | `~/.gitconfig` |
-| `bin/*` | `~/.local/bin/*` |
+### 带走当前工作区的版本
 
-已存在的同名文件会被备份到 `~/.dotfiles-backup/<时间戳>/`；已是正确符号链接则跳过。
+在旧机器的仓库运行 `./scripts/package.sh`，把生成的 `dotfiles-setup.sh` 复制到新机下载目录。新机执行以下命令。
 
-## Shell 配置
+```sh
+bash ~/Downloads/dotfiles-setup.sh
+```
 
-`~/.zshrc`（`~/.bashrc` 同理）是极薄入口，转发到 `~/.config/shell/zsh/zshrc`，按序加载：
+可以加 `--apps`、`--link-only` 或 `--dry-run`。快照按文件清单打包，包含未提交的配置修改，排除 Git 历史、`local/secrets`、`local.sh` 和 `config.local`。请将私密数据放在这些独立位置。安装软件仍需要联网，单独部署链接可以离线完成。
 
-1. `common/env.sh` — EDITOR / PAGER / LANG / XDG
-2. `common/path.sh` — PATH 组装（去重）
-3. `common/alias.sh` — 别名（eza 优先，回退 GNU/BSD 着色 ls）
-4. `common/functions.sh` — `mkcd` / `extract` / `proxy_on` 等
-5. `platform/{macos,linux}.sh` — 平台特定（Homebrew 前缀、snap 等）
-6. 补全系统 — zsh 原生 compinit / bash bash-completion（须先于依赖 compdef 的工具）
-7. starship / fzf / zoxide — 保护式按需加载
-8. `local.sh` — 本机私有（可选）
+快照仅解压到新目录。中途失败可在已解压目录中重跑 `./bootstrap.sh`。快照没有 Git 历史，需要持续在线更新时可把 Git 版克隆到另一个目录，再运行新仓库的 `./bootstrap.sh` 切换链接。
 
-## 补全（自动补全）
+### 已有本地仓库
 
-- **zsh**：`config/shell/zsh/completion.zsh` 用原生 `compinit`（不依赖 oh-my-zsh 等框架）。
-  - `fpath` 自动纳入 Homebrew 补全目录（`$HOMEBREW_PREFIX/share/zsh/site-functions`），故 `git` / `gh` / `brew` / `rg` / `zoxide` 等随 brew 安装即自带补全。
-  - 用户私有补全放入 `~/.config/zsh/completions`（由 `link.sh` 创建，不入库），放入 `_foo` 形式的补全函数即生效。
-  - dump 缓存在 `$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION`：24h 内 `-C` 快速加载，超期 `-i` 重新校验，启动近乎无开销。
-  - 增强：大小写不敏感、方向键菜单选择、分组着色；`AUTO_MENU` / `COMPLETE_IN_WORD` / `NO_LIST_BEEP`。
-- **bash**：`config/shell/bash/completion.bash` 加载 `bash-completion` 包（可选依赖，未随仓库安装）。
-  - 装好后 Homebrew 工具的 bash 补全会从 `$HOMEBREW_PREFIX/etc/bash_completion.d/` 被自动加载；`fzf` / `zoxide` 的补全由各自 `eval` 提供。
-  - 可选安装：macOS `brew install bash-completion`；Debian/Ubuntu `apt install bash-completion`；Fedora `dnf install bash-completion`；Arch `pacman -S bash-completion`。
+```sh
+./bootstrap.sh --dry-run        # 预览依赖清单和链接冲突，不写入
+./bootstrap.sh                  # 装命令行工具、部署、检查
+./bootstrap.sh --apps           # macOS 额外安装图形应用
+./bootstrap.sh --link-only      # 仅部署并检查链接
+./install.sh                    # 保留原来的仅链接入口
+```
 
-## 工具配置
+## 安装范围
 
-- **git**：`config/git/config`（别名、`pull.rebase`、默认分支 `main`、冲突样式 `zdiff3`）。身份放 `config.local`（不入库），从 `config.local.example` 复制。
-- **tmux**：`config/tmux/tmux.conf`（vi 模式、鼠标、直观分屏 `|`/`-`、tpm 插件）。经 `~/.tmux.conf` 转发加载（tmux 不自动读 XDG）。
-- **starship**：`config/starship.toml`（精简提示符）。
-- **neovim**（`config/nvim/`）：基于 Neovim 0.12+ 原生 `vim.pack` 管理插件，锁文件 `nvim-pack-lock.json` 保证可复现。
-  - **结构**：`init.lua`（插件清单 + 加载 + 键位）、`lua/options.lua`（选项 + 基础键位）、`lua/configs/*.lua`（每插件一份配置，加载失败用 `pcall` 容错不阻断启动）。
-  - **LSP**：`nvim-lspconfig` + `mason.nvim` / `mason-lspconfig`，采用 0.11+ 的 `vim.lsp.config` / `vim.lsp.enable` API。默认装 `clangd`(C/C++)、`pyright`(Python)、`gopls`(Go)；`:LspInstall <server>` 按需追加。
-  - **补全**：`blink.cmp`（锁 `v1` 稳定分支），来源 `lsp` / `path` / `snippets` / `buffer`，`friendly-snippets` 提供代码片段。Rust fuzzy 可选（`prefer_rust` 静默回退 Lua，无需 cargo）。
-  - **UI / 工具**：`tokyonight` 主题、`lualine`、`neo-tree`（文件树，netrw 已禁用）、`gitsigns`、`nvim-treesitter`、`indent-blankline`、`nvim-autopairs`、`ts-comments`（配合内置 `gc`/`gcc`）、`which-key`（键位发现）、`fzf-lua`（模糊查找，依赖外部 `fzf` + `rg`）。
-  - **键位**：`<leader>` = 空格。`<leader>f*` 查找、`<leader>e` 文件树、`<leader>g*` git（hunk 暂存/重置/预览/blame + fzf git status/commits/branches）、`<leader>c*` 诊断；LSP 用 0.11 默认键位（`K` / `gd` / `grn` / `gra` / `grr` / `gO` / `[d` / `]d`）。
-  - **外部依赖**：`nvim ≥ 0.12`、`fzf`、`rg`、`xclip`/`wl-copy`（系统剪贴板）、`curl`（blink 预编译下载）；`cargo` 可选（blink Rust fuzzy）。`scripts/doctor.sh` 会检查这些。
+| 平台 | 清单 | 行为 |
+| --- | --- | --- |
+| macOS | [Brewfile](Brewfile) 和可选的 [Brewfile.apps](Brewfile.apps) | 缺少 Homebrew 时运行[官方安装器](https://brew.sh/)，使用 [Bundle 的 --no-upgrade](https://docs.brew.sh/Brew-Bundle-and-Brewfile) 安装缺失项目 |
+| Debian / Ubuntu | [apt-packages.txt](apt-packages.txt) | 刷新软件索引，带 `?` 的包仅在源中有候选版本时安装。兼容 `batcat` 和 `fdfind` |
+| Fedora | [dnf-packages.txt](dnf-packages.txt) | 逐个安装，缺失包单独提示，最后检查核心工具 |
+| Arch Linux | [pacman-packages.txt](pacman-packages.txt) | 使用 `pacman -S --needed` 和官方仓库。请保持系统和包数据库同步，过期时按正常流程执行完整系统更新 |
 
-## 自定义
+命令行工具包括 mise、uv、ShellCheck、btop、Yazi、Lazygit、Delta、fzf、ripgrep、fd、bat、eza 和 zoxide。实际安装项以系统清单和软件源为准。安装器只处理用户环境和所列软件，保留系统桌面、驱动和软件源。
 
-- 本机 shell 私有配置：`~/.config/shell/local.sh`（由 `install.sh` 创建**空**文件，不同步入库；参考 `local/local.sh.example`）。
-  - 代理：在 `local.sh` 设 `export DOTFILES_PROXY_URL="http://host:port"`，再用 `proxy_on` / `proxy_off` / `proxy_status` 控制（见 `common/functions.sh`）。
-- git 身份：`~/.config/git/config.local`（由 `config/git/config.local.example` 复制，不入库）。
+Homebrew、apt 和 pacman 的主安装步骤失败时会停止部署。Fedora 逐包尝试，AUR 和 tmux 插件管理器属于可选项。修复网络或包管理器后可重跑同一命令。已安装的软件会保留。远程模式的 `--dry-run` 只说明流程，快照模式列出打包文件，本地仓库的预览会检查具体冲突。
 
-## 脚本
+## 配置和私有数据
 
-| 脚本 | 作用 |
-|------|------|
-| `scripts/link.sh` | 符号链接部署（幂等 + 备份） |
-| `scripts/install.sh` | 按平台装依赖（brew / apt / dnf / pacman+AUR）+ tpm |
-| `scripts/install-nvim.sh` | 上游装 Neovim 0.12+（系统源不够新时，免 sudo 装到 ~/.local） |
-| `scripts/install-brew.sh` | macOS 引导安装 Homebrew（`dotfiles install-brew`） |
-| `scripts/install-aur.sh` | Arch 引导安装 yay 并装 AUR 包（`dotfiles install-aur`） |
-| `scripts/doctor.sh` | 环境健康检查（工具 / nvim 版本 / 链接） |
-| `scripts/update.sh` | `git pull` + 重新链接 |
-| `bin/dotfiles` | 便捷命令：`dotfiles {update\|install\|install-nvim\|install-brew\|install-aur\|status\|doctor\|path}` |
+默认使用 `~/.config`。部署会备份并替换 `~/.zshrc`、`~/.bashrc`、`~/.bash_profile`、`~/.tmux.conf`、`~/.config/nvim` 等同名项。完整范围见 [scripts/link.sh](scripts/link.sh) 的 `links` 函数。
 
-> 改过包列表（`Brewfile` / `apt-packages.txt` / `dnf-packages.txt` / `pacman-packages.txt` / `aur-packages.txt`）后，执行 `dotfiles install` 安装新增依赖。
-> 系统 nvim < 0.12 时，执行 `dotfiles install-nvim` 从上游装最新稳定版到 `~/.local`（系统源版本不够新时的用户态安装，适用于 Debian/Fedora；Arch 滚动源通常已最新）。
+**旧 shell 配置不会自动合并。** 请把仍需要的 PATH、代理和其他本机设置从备份迁到 `~/.config/shell/local.sh`，参考 [local.sh.example](local/local.sh.example)。SSH 密钥、令牌、账号登录状态和个人文档需单独迁移。
 
-## 平台说明
+- Git 会读取 `~/.config/git/config`，已有的 `~/.gitconfig` 保留并优先。新机可用 `git config --global user.name "你的名字"` 和 `git config --global user.email "你的邮箱"` 设置身份，也可以按 [config.local.example](config/git/config.local.example) 创建 `~/.config/git/config.local`。
+- 旧版整体链接的 shell、git 和 tmux 目录会拆开。现有 `shell/local.sh`、`shell/starship-font`、`git/config.proxy` 和 `git/config.local` 复制到用户目录，旧仓库中的私有文件保留。
+- Zsh 使用原生 compinit，支持自动建议和语法高亮。私人补全放在 `~/.config/zsh/completions`。Bash 使用可用的 bash-completion。
+- Neovim 支持 `vim.pack` 时，首次启动会按锁文件获取插件，可能提示确认下载。旧版保留基本编辑配置。树形语法解析器的安装需要 tree-sitter CLI 和 C 编译器。
+- tmux 使用内置分屏和复制功能，保留前缀 `Ctrl-b`。按前缀后用 `|` 或 `-` 分屏，`r` 重载。复制优先使用可用的 pbcopy 或 wl-copy。
 
-- **macOS**：用 Homebrew（`Brewfile`）。Homebrew 前缀自动适配 Apple Silicon(`/opt/homebrew`)/Intel(`/usr/local`)。
-- **Linux (Debian/Ubuntu)**：用 apt（`apt-packages.txt`）。`eza` / `lazygit` / `git-delta` / `starship` 等在 Ubuntu 26.04+ 官方源已收录，可直接 apt 安装；更旧发行版需另装（见 `apt-packages.txt` 注释）。
-- **Linux (Fedora)**：用 dnf（`dnf-packages.txt`），逐个安装、缺失包自动跳过。`fd-find` / `bat` 在 Fedora 直接提供标准可执行名 `fd` / `bat`（无 `fdfind` / `batcat` 重命名）。`starship` / `lazygit` / `yazi` 不在官方源；`eza` / `git-delta` / `p7zip-plugins` 视版本而定——缺失项见 `dnf-packages.txt` 注释（cargo / copr / 官方脚本）。
-- **Linux (Arch)**：官方源用 pacman（`pacman-packages.txt`），AUR 包用 yay/paru（`aur-packages.txt`），均逐个安装、缺失/构建失败自动跳过。`starship` / `lazygit` / `yazi` / `git-delta` 仅在 AUR。无 AUR helper 时执行 `dotfiles install-aur` 引导安装 yay。
+## 日常操作
 
-## 许可
+| 命令 | 用途 |
+| --- | --- |
+| `dotfiles doctor` | 检查链接、核心工具和缺失的可选工具 |
+| `dotfiles path` | 查看配置来源目录 |
+| `dotfiles status` / `dotfiles update` | Git 版查看状态或快进更新并重建链接 |
+| `dotfiles install` | 单独安装系统依赖 |
+| `dotfiles install-nvim` / `install-brew` / `install-aur` | 分别安装 Linux x86_64 版 Neovim、Mac 上的 Homebrew、Arch 上的 yay 和 AUR 清单 |
+| `starship_font plain` / `nerd` / `auto` | 切换纯 Unicode、Nerd Font 或自动检测 |
+| `dotfiles setup` | 重跑安装，补齐新增依赖 |
+| `y` / `z 关键词` | 退出 Yazi 后切换到浏览目录 / 跳转常用目录 |
+| `lg` / `gd` | 打开 Lazygit / 使用 Delta 查看 git diff |
+| `proxy_on` / `proxy_off` / `proxy_status` | 开关或检查终端和 Git 代理。Zsh 启动时若设置了 `DOTFILES_PROXY_URL` 会自动开启，Git 使用本机 `config.proxy` |
 
-个人使用，暂未指定开源协议。
+## 备份与恢复
+
+有变更时脚本会输出恢复命令。每次记录都保存在 `~/.dotfiles-backup/<日期-时间.随机串>/`，原文件按相对路径放在 `original/`。重复部署正确的链接不会新增记录。
+
+```sh
+ls -lt ~/.dotfiles-backup
+dotfiles restore <记录名>      # 用刚才输出的完整目录名替换 <记录名>
+```
+
+也可以在部署时的仓库中运行 `./install.sh --restore <记录名>`。如有多次变更，请按相反顺序恢复。恢复会先检查目标，发现链接已经被其他文件或链接替换时会停止。恢复旧版目录链接时，拆分后新增的本机文件保留在记录的 `after/` 中。
+
+恢复范围限于本次配置链接和被替换的原文件。已安装的软件、Git 更新、空目录和独立的本机私有文件会保留。直接编辑链接指向的仓库内容时，请用 Git 管理历史。
+
+## 验证
+
+在开发仓库运行 `./scripts/test.sh`，测试使用临时 HOME、本地 Git 远端和模拟包管理器。运行 `./scripts/test-home.sh` 或 `./scripts/test-home.sh bash` 可以进入临时交互环境，退出后自动清理。

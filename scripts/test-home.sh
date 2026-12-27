@@ -15,8 +15,6 @@
 #       代理函数（proxy_on/off/status）、平台脚本、starship/fzf/zoxide 接入。
 # 注意：
 #   - HOME 已重定向，不会覆盖真实 ~/.zshrc、~/.gitconfig 等。
-#   - ~/.config/shell 是指向仓库的符号链接，link.sh 创建的空 local.sh 会落到
-#     仓库 config/shell/local.sh（已 gitignore，不影响提交；git clean -fdx 可删）。
 #   - 不测试 scripts/install.sh 的装包逻辑（brew/apt），那需 Docker/VM。
 set -eu                          # -e 出错即退出；-u 引用未定义变量即报错
 
@@ -55,6 +53,7 @@ export HOME="$T"
 export XDG_CONFIG_HOME="$T/.config"
 export XDG_CACHE_HOME="$T/.cache"      # compinit dump 隔离在此
 export XDG_DATA_HOME="$T/.local/share"
+export XDG_STATE_HOME="$T/.local/state"
 unset ZDOTDIR                          # 确保 zsh 读 $HOME/.zshrc，而非宿主 $ZDOTDIR
 
 echo "==> 临时 HOME：$T"
@@ -62,7 +61,7 @@ echo "==> 部署符号链接（仅链接，不装包）"
 "$REPO/install.sh"              # 在临时 HOME 下建符号链接
 
 echo ""
-echo "==> 启动 $TEST_SH（加载测试配置；输入 exit 退出后自动清理）"
+echo "==> 启动 ${TEST_SH}（加载测试配置；输入 exit 退出后自动清理）"
 echo "    可试：proxy_on / proxy_status / git<Tab> / dotfiles doctor / starship"
 echo ""
 

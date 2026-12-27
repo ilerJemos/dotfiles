@@ -1,19 +1,29 @@
 #!/bin/sh
-# bin/dotfiles - dotfiles 便捷命令（被 link.sh 链接到 ~/.local/bin/dotfiles）
-# 经符号链接定位仓库根，再分发到各子脚本。
+set -eu
 self=$0
-# 解析符号链接：若 $0 是链接则一路 readlink 到真实路径，得到本脚本实际位置
-while [ -L "$self" ]; do self=$(readlink "$self" 2>/dev/null || echo "$self"); done
-REPO=$(CDPATH= cd "$(dirname "$self")/.." && pwd)  # 仓库根 = 本文件所在目录的上一级
-
-case "${1:-}" in
-    update)       cd "$REPO" && git pull --ff-only && sh "$REPO/scripts/link.sh" ;;  # 拉取最新并重新链接
-    install)      sh "$REPO/scripts/install.sh" ;;          # 按平台装依赖（brew/apt/dnf/pacman + tpm）
-    install-nvim) sh "$REPO/scripts/install-nvim.sh" ;;     # 从 GitHub 装/升级 nvim 到 0.12+
-    install-brew) sh "$REPO/scripts/install-brew.sh" ;;     # macOS 引导安装 Homebrew
-    install-aur)  sh "$REPO/scripts/install-aur.sh" ;;      # Arch 引导安装 yay 并装 AUR 包
-    status)       cd "$REPO" && git status -sb ;;           # 仓库的简短 git 状态
-    doctor)       sh "$REPO/scripts/doctor.sh" ;;           # 环境健康检查
-    path)         printf '%s\n' "$REPO" ;;                  # 打印仓库根路径
-    *) echo "usage: dotfiles {update|install|install-nvim|install-brew|install-aur|status|doctor|path}" ; [ -n "${1:-}" ] && exit 1 ;;  # 用法；有未知参数时退出码 1
+while [ -L "$self" ]; do
+    target=$(readlink "$self")
+    case "$target" in /*) self=$target ;; *) self=$(dirname "$self")/$target ;; esac
+done
+repo=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd)
+action=${1:-help}
+if [ "$#" -gt 0 ]; then shift; fi
+case "$action" in
+    status|update)
+        if [ ! -e "$repo/.git" ]; then
+            echo '此目录是文件快照。可用 dotfiles setup 重装，在线更新需要 Git 克隆。' >&2
+            exit 1
+        fi ;;
+esac
+case "$action" in
+    install) exec bash "$repo/scripts/install.sh" ;;
+    install-brew|install-aur|install-nvim) exec sh "$repo/scripts/$action.sh" ;;
+    setup)   exec "$repo/bootstrap.sh" "$@" ;;
+    update)  exec "$repo/scripts/update.sh" ;;
+    status)  git -C "$repo" status -sb ;;
+    doctor)  exec "$repo/scripts/doctor.sh" ;;
+    restore) exec "$repo/install.sh" --restore "$@" ;;
+    path)    printf '%s\n' "$repo" ;;
+    *) echo '用法：dotfiles {setup [--apps|--dry-run|--link-only]|install|install-brew|install-aur|install-nvim|update|status|doctor|restore <记录名>|path}'
+       [ "$action" = help ] ;;
 esac

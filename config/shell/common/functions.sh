@@ -154,16 +154,18 @@ starship_font() {
     unset _sf_file _sf_nerd _sf_plain _sf_cur
 }
 
-# --- dotfiles 自更新 ---
-# 拉取最新配置并重新部署符号链接；不重装已安装的命令行工具
-# （仅 git pull --ff-only + scripts/link.sh，等价 `dotfiles update`）。
-# 经 ~/.config/shell 符号链接定位仓库，不依赖 PATH 上的 dotfiles 命令。
 dotfiles_update() {
-    (
-        _repo=$(CDPATH= cd -P "$HOME/.config/shell/../.." 2>/dev/null && pwd) || {  # 从 ~/.config/shell 回溯两级定位仓库根
-            echo "dotfiles_update: 无法定位 dotfiles 仓库（~/.config/shell 未链接？先执行 ./install.sh）" >&2
-            exit 1
-        }
-        sh "$_repo/scripts/update.sh"                  # 执行更新脚本（pull + 重链）
-    )
+    "$HOME/.local/bin/dotfiles" update
+}
+
+# 退出 Yazi 后让当前 shell 跟随最后浏览的目录。
+y() {
+    local cwd_file cwd result=0
+    command -v yazi >/dev/null 2>&1 || { echo '未安装 yazi' >&2; return 127; }
+    cwd_file=$(mktemp "${TMPDIR:-/tmp}/yazi-cwd.XXXXXX") || return 1
+    yazi "$@" --cwd-file="$cwd_file" || result=$?
+    cwd=$(cat "$cwd_file")
+    command rm -f "$cwd_file"
+    if [ "$result" -ne 0 ]; then return "$result"; fi
+    if [ -n "$cwd" ] && [ "$cwd" != "$PWD" ]; then cd -- "$cwd" || return 1; fi
 }

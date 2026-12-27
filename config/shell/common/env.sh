@@ -16,7 +16,7 @@ export PAGER=less                         # 默认用 less 分页
 export LESS='-FRX'      # F 短输出直接输出; R 保留颜色; X 退出不清屏
 
 # 语言/区域（统一 UTF-8）
-export LANG=en_US.UTF-8                   # 避免 POSIX/C 区域下的中文乱码
+export LANG="${LANG:-C}"                  # 保留系统区域设置
 
 # XDG 基础目录默认值（仅当未预设时填充）
 : "${XDG_CONFIG_HOME:=$HOME/.config}"     # 配置目录

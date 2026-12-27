@@ -1,0 +1,10 @@
+# ./bootstrap.sh --apps
+cask "ghostty"
+cask "font-jetbrains-mono-nerd-font"
+cask "raycast"
+cask "zed"
+cask "orbstack"
+cask "google-chrome"
+cask "obsidian"
+cask "localsend"
+cask "iina"

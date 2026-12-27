@@ -31,3 +31,6 @@ config/git/config.local
 # git 代理私有文件（proxy_on/off 写入）
 config/git/config.proxy
 
+
+# 本地换机快照
+/dotfiles-setup.sh

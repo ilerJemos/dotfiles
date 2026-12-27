@@ -1,6 +1,18 @@
 -- config/nvim/init.lua - Neovim 入口：启用 UI2、声明插件、加载配置、注册按键
 -- 用 Neovim 0.12+ 原生 vim.pack 管理插件（无需 lazy.nvim / packer 等外部管理器）。
 
+-- 老版本发行版也能正常编辑。原生插件管理和可选 UI 在支持时启用。
+if not vim.pack or not vim.pack.add then
+  if vim.fn.has("nvim-0.7") == 1 then
+    require("options")
+    vim.g.loaded_netrw = nil
+    vim.g.loaded_netrwPlugin = nil
+  else
+    vim.cmd("set number expandtab shiftwidth=2 tabstop=2")
+  end
+  return
+end
+
 -- 启用 Neovim UI2（vim._core.ui2，0.12+ 的实验性内部 API；
 -- 跨版本可能变动或移除，故用 pcall 尽力启用，失败则静默忽略）。
 pcall(function()
