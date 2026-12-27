@@ -28,23 +28,7 @@ if [ -t 0 ] && command -v fzf >/dev/null 2>&1; then
     unset _bindings
 fi
 if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init "$_shell")"; fi
-# 方案选择优先级：starship_font 持久化选择 > fc-list 自动检测
-# 用 `starship_font nerd|plain|auto|status` 自由切换（见 functions.sh）
-if command -v starship >/dev/null 2>&1; then
-    _sf_choice=""
-    [ -f "$HOME/.config/shell/starship-font" ] && _sf_choice=$(cat "$HOME/.config/shell/starship-font" 2>/dev/null)
-    case "$_sf_choice" in
-        nerd)  export STARSHIP_CONFIG="$HOME/.config/starship.toml" ;;             # 强制 Nerd Font
-        plain) export STARSHIP_CONFIG="$HOME/.config/starship-no-nerdfont.toml" ;; # 强制纯 Unicode
-        *)  # auto 或未设置：fc-list 检测（检测不到 Nerd Font 则用纯 Unicode）
-            if command -v fc-list >/dev/null 2>&1 && ! fc-list 2>/dev/null | grep -qi "nerd"; then
-                export STARSHIP_CONFIG="$HOME/.config/starship-no-nerdfont.toml"
-            fi
-            ;;
-    esac
-    unset _sf_choice
-    eval "$(starship init "$_shell")"
-fi
+if [ "${STARSHIP_CONFIG:-}" = "$HOME/.config/starship-no-nerdfont.toml" ]; then unset STARSHIP_CONFIG; fi
+if command -v starship >/dev/null 2>&1; then eval "$(starship init "$_shell")"; fi
 unset _shell
 if [ -r "$HOME/.config/shell/local.sh" ]; then source "$HOME/.config/shell/local.sh"; fi
-if [ -r "$HOME/.deno/env" ]; then source "$HOME/.deno/env"; fi

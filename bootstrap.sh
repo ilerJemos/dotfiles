@@ -4,10 +4,11 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-用法  ./bootstrap.sh [--dry-run] [--apps | --link-only]
+用法  ./bootstrap.sh [--dry-run] [--apps | --link-only | --deps-only]
   默认         安装命令行工具、部署配置并检查
   --apps       加装 Brewfile.apps 中的 macOS 应用
   --link-only  仅部署配置，不调用包管理器
+  --deps-only  仅安装命令行工具，不替换配置
   --dry-run    预览操作，不安装、不克隆、不写入
 远程执行时 DOTFILES_DIR 指定仓库路径，默认 ~/dotfiles。
 HELP
@@ -46,17 +47,18 @@ checkout() {
 }
 
 main() {
-    local dry=0 apps=0 link_only=0 remote=0 repo platform
+    local deps_only=0 dry=0 apps=0 link_only=0 remote=0 repo platform
     for arg in "$@"; do
         case "$arg" in
             --dry-run) dry=1 ;;
             --apps) apps=1 ;;
             --link-only) link_only=1 ;;
+            --deps-only) deps_only=1 ;;
             -h|--help) usage; return ;;
             *) usage >&2; exit 2 ;;
         esac
     done
-    (( !apps || !link_only )) || die '--apps 与 --link-only 不能同时使用。'
+    (( apps + link_only + deps_only <= 1 )) || die '--apps、--link-only 和 --deps-only 只能选一个。'
     if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
         repo=$(CDPATH= cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)
     else
@@ -84,11 +86,11 @@ main() {
             echo '将准备 Git，通过 HTTPS 克隆或快进更新 main。'
             (( link_only )) || echo "将安装命令行工具。"
             (( !apps )) || echo "将安装 Brewfile.apps 中的图形应用。"
-            echo '将备份冲突项、创建配置链接并检查。详细预览请在仓库运行 ./bootstrap.sh --dry-run。'
+            (( deps_only )) || echo '将备份冲突项、创建配置链接并检查。详细预览请在仓库运行 ./bootstrap.sh --dry-run。'
             return
         fi
         (( link_only )) || bash "$repo/scripts/install.sh" "$platform" "$apps" --dry-run
-        bash "$repo/scripts/link.sh" --dry-run
+        (( deps_only )) || bash "$repo/scripts/link.sh" --dry-run
         return
     fi
 
@@ -112,6 +114,7 @@ main() {
     if (( !link_only )); then
         bash "$repo/scripts/install.sh" "$platform" "$apps"
     fi
+    if (( deps_only )); then return 0; fi
     bash "$repo/scripts/link.sh"
     if (( link_only )); then
         bash "$repo/scripts/link.sh" --check

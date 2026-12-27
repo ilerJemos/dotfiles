@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # 把明确列出的工作区文件打包。所有本机私有文件、密钥和 .git 都留在原机。
 set -euo pipefail
+output=$(CDPATH= cd -P "${1:-$(dirname "$0")/..}" && pwd)
 cd "$(dirname "$0")/.."
 files=(
-    bootstrap.sh install.sh Brewfile Brewfile.apps apt-packages.txt pacman-packages.txt aur-packages.txt dnf-packages.txt
+    bootstrap.sh install.sh Brewfile Brewfile.apps apt-packages.txt pacman-packages.txt dnf-packages.txt
     bin/dotfiles README.md home/.bash_profile home/.bashrc home/.zshrc home/.tmux.conf local/local.sh.example
-    config/git/{config,config.local.example,ignore} config/tmux/tmux.conf config/starship.toml config/starship-no-nerdfont.toml
+    config/git/{config,config.local.example,ignore} config/tmux/tmux.conf config/starship.toml
     config/shell/common/{alias,env,functions,init,path}.sh config/shell/platform/{linux,macos}.sh
     config/shell/bash/{bashrc,completion.bash} config/shell/zsh/{zshrc,completion.zsh}
-    config/nvim/{init.lua,nvim-pack-lock.json,lua/options.lua} config/nvim/lua/configs/*.lua
-    scripts/{doctor,install,install-brew,install-aur,install-nvim,link,update}.sh
+    config/nvim/{init.lua,nvim-pack-lock.json,lua/options.lua}
+    config/nvim/lua/configs/{autopairs,blink,gitsigns,indent-blankline,lsp,lualine,neo-tree,tokyonight,treesitter,ts-comments,which-key}.lua
+    scripts/{doctor,install,link,update}.sh
 )
 for file in "${files[@]}"; do
     [[ -f "$file" && ! -L "$file" ]] || { echo "缺少普通文件 $file" >&2; exit 1; }
@@ -56,5 +58,5 @@ payload | tar -xzf - -C "$dest"
 exec bash "$dest/bootstrap.sh" "$@"
 FOOTER
 chmod +x "$out"
-mv "$out" ./dotfiles-setup.sh
-echo "已生成 $PWD/dotfiles-setup.sh"
+mv "$out" "$output/dotfiles-setup.sh"
+echo "已生成 $output/dotfiles-setup.sh"

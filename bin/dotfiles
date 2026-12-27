@@ -16,14 +16,13 @@ case "$action" in
         fi ;;
 esac
 case "$action" in
-    install) exec bash "$repo/scripts/install.sh" ;;
-    install-brew|install-aur|install-nvim) exec sh "$repo/scripts/$action.sh" ;;
+    install) exec "$repo/bootstrap.sh" --deps-only "$@" ;;
     setup)   exec "$repo/bootstrap.sh" "$@" ;;
     update)  exec "$repo/scripts/update.sh" ;;
     status)  git -C "$repo" status -sb ;;
     doctor)  exec "$repo/scripts/doctor.sh" ;;
     restore) exec "$repo/install.sh" --restore "$@" ;;
     path)    printf '%s\n' "$repo" ;;
-    *) echo '用法：dotfiles {setup [--apps|--dry-run|--link-only]|install|install-brew|install-aur|install-nvim|update|status|doctor|restore <记录名>|path}'
+    *) echo '用法：dotfiles {setup [--apps|--dry-run|--link-only]|install|update|status|doctor|restore <记录名>|path}'
        [ "$action" = help ] ;;
 esac

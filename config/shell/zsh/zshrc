@@ -3,11 +3,9 @@ mkdir -p "${HISTFILE:h}"
 HISTSIZE=50000
 SAVEHIST=50000
 setopt SHARE_HISTORY EXTENDED_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS
-setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS INTERACTIVE_COMMENTS
+setopt INTERACTIVE_COMMENTS
 
 source "$HOME/.config/shell/common/init.sh"
-
-if [[ -n "${DOTFILES_PROXY_URL:-}" ]]; then proxy_on; fi
 
 # 兼容 Homebrew、Debian 及 Arch 的目录布局，语法高亮最后加载。
 for _plugin in zsh-autosuggestions zsh-syntax-highlighting; do

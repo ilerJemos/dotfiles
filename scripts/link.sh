@@ -19,13 +19,17 @@ linked() { [[ -L "$2" && "$(readlink "$2")" == "$1" ]]; }
 links() {
     local item
     for item in shell/common shell/platform shell/bash shell/zsh git/config git/ignore \
-                git/config.local.example tmux/tmux.conf starship.toml starship-no-nerdfont.toml nvim; do
+                git/config.local.example tmux/tmux.conf starship.toml nvim; do
         "$1" "config/$item" ".config/$item"
     done
     for item in .bash_profile .bashrc .zshrc .tmux.conf; do
         "$1" "home/$item" "$item"
     done
     "$1" bin/dotfiles .local/bin/dotfiles
+    # 旧版记录可能包含已停用的无字体主题，恢复旧记录仍需识别它。
+    if [[ $1 == undo_link ]]; then
+        undo_link config/starship-no-nerdfont.toml .config/starship-no-nerdfont.toml
+    fi
 }
 
 begin_backup() {
@@ -74,6 +78,10 @@ deploy() {
     [[ -e "$src" ]] || die "源文件缺失：$src"
     [[ "$mode" != preflight ]] || return 0
     if linked "$src" "$dest"; then return 0; fi
+    # Bash 只加载一个登录入口，不遮蔽机器上已有的登录配置。
+    if [[ $rel == .bash_profile ]] && { exists "$dest" || exists "$HOME/.bash_login" || exists "$HOME/.profile"; }; then
+        return 0
+    fi
     if [[ "$mode" == --check ]]; then
         echo "  缺失或指向错误：$dest" >&2
         failed=1
@@ -142,10 +150,21 @@ case "$mode" in
     *) die '用法：./install.sh [--dry-run | --check | --restore <记录名>]' ;;
 esac
 process_links() {
-    migrate_dir shell local.sh starship-font
-    migrate_dir git config.local config.proxy
+    migrate_dir shell local.sh
+    migrate_dir git config.local
     migrate_dir tmux
     links deploy
+    # 只回收本仓库创建的旧链接，保留同名普通文件及其他仓库的链接。
+    local retired=.config/starship-no-nerdfont.toml
+    if linked "$repo/config/starship-no-nerdfont.toml" "$HOME/$retired"; then
+        case "$mode" in
+            --dry-run) echo "  将备份已停用的链接 $retired" ;;
+            apply)
+                begin_backup
+                printf '%s\n' "$retired" >> "$backup/links"
+                save "$retired" ;;
+        esac
+    fi
 }
 if [[ "$mode" == apply ]]; then
     mode=preflight

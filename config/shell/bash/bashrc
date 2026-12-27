@@ -2,7 +2,6 @@ case $- in *i*) ;; *) return ;; esac
 HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/bash/history"
 mkdir -p "$(dirname "$HISTFILE")"
 shopt -s histappend checkwinsize
-shopt -s autocd cdspell dirspell globstar 2>/dev/null || true
 HISTSIZE=50000
 HISTFILESIZE=100000
 HISTCONTROL=ignoreboth
